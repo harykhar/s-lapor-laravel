@@ -7,18 +7,25 @@ use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
-    // Menampilkan daftar user
     public function index()
     {
-        // Ambil semua user KECUALI yang sedang login (biar admin gak hapus diri sendiri)
-        $users = User::where('id', '!=', auth()->id())->latest()->get();
-        return view('admin.users.index', compact('users'));
+        // 1. Ambil User dengan role 'user' (Mahasiswa)
+        $mahasiswa = User::where('role', 'user')->latest()->get();
+
+        // 2. Ambil User dengan role 'teknisi'
+        $teknisi = User::where('role', 'teknisi')->latest()->get();
+
+        // Kirim dua variabel ke view
+        return view('admin.users.index', compact('mahasiswa', 'teknisi'));
     }
 
-    // Menghapus user
     public function destroy(User $user)
     {
-        // Hapus user tersebut
+        // Cegah menghapus sesama admin
+        if($user->role == 'admin') {
+            return back()->with('error', 'Tidak bisa menghapus Admin!');
+        }
+
         $user->delete();
         return back()->with('success', 'User berhasil dihapus dari sistem.');
     }

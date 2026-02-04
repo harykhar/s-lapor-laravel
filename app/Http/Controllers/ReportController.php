@@ -3,26 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\Report;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class ReportController extends Controller
 {
-    // === USER / MAHASISWA ===
+    // === BAGIAN USER (MAHASISWA) ===
     public function index()
     {
-        // 1. CEK KEAMANAN: Apakah user belum login (Guest)?
-        if (auth()->guest()) {
-            // Jika belum login, tendang paksa ke halaman login
-            return redirect()->route('login');
-        }
+        if (auth()->guest()) return redirect('/login');
+        if (auth()->user()->role === 'admin') return redirect()->route('admin.index');
+        if (auth()->user()->role === 'teknisi') return redirect()->route('teknisi.index');
 
-        // 2. CEK ROLE: Apakah Admin?
-        if (auth()->user()->role === 'admin') {
-            return redirect()->route('admin.index');
-        }
-        
-        // 3. Jika sudah login & bukan admin, baru tampilkan dashboard mahasiswa
         $reports = Report::where('user_id', auth()->id())->latest()->get();
         return view('user.home', compact('reports'));
     }
@@ -52,17 +45,15 @@ class ReportController extends Controller
         return redirect()->route('home')->with('success', 'Laporan berhasil dikirim!');
     }
 
-    // === ADMIN ===
+    // === BAGIAN ADMIN ===
     public function adminIndex(Request $request)
     {
         $query = Report::latest();
-        
-        // Filter Status
         if ($request->has('status') && $request->status != '') {
             $query->where('status', $request->status);
         }
-
         $reports = $query->get();
+        
         $pending = Report::where('status', 'pending')->count();
         $process = Report::where('status', 'process')->count();
         $completed = Report::where('status', 'completed')->count();
@@ -70,28 +61,80 @@ class ReportController extends Controller
         return view('admin.index', compact('reports', 'pending', 'process', 'completed'));
     }
 
-    public function show(Report $report) { return view('admin.show', compact('report')); }
+    public function show(Report $report)
+    {
+        // Ambil teknisi & cek kesibukan
+        $technicians = User::where('role', 'teknisi')->get()->map(function($tech) {
+            $isBusy = Report::where('technician_id', $tech->id)
+                            ->where('status', 'process')
+                            ->exists();
+            $tech->is_busy = $isBusy;
+            return $tech;
+        });
+
+        return view('admin.show', compact('report', 'technicians'));
+    }
 
     public function updateStatus(Request $request, Report $report)
     {
-        $report->update([
+        $data = [
             'status' => $request->status,
             'admin_feedback' => $request->admin_feedback
-        ]);
-        return redirect()->route('admin.index')->with('success', 'Status diperbarui!');
+        ];
+
+        // Jika Admin menugaskan teknisi
+        if ($request->has('technician_id') && $request->technician_id != '') {
+            $data['technician_id'] = $request->technician_id;
+            if($request->status == 'pending') {
+                $data['status'] = 'process'; // Otomatis process
+            }
+        }
+
+        $report->update($data);
+        return redirect()->back()->with('success', 'Status laporan diperbarui!');
     }
 
-    // === HAPUS (Shared) ===
+    // === FITUR CETAK (HANYA PRINT/PDF) ===
+    public function print(Request $request)
+    {
+        $query = Report::latest();
+        if ($request->status) {
+            $query->where('status', $request->status);
+        }
+        $reports = $query->get();
+        return view('admin.print', compact('reports'));
+    }
+
+    // === BAGIAN TEKNISI ===
+    public function technicianIndex()
+    {
+        $reports = Report::where('technician_id', auth()->id())
+                         ->where('status', '!=', 'completed')
+                         ->latest()->get();
+                         
+        $history = Report::where('technician_id', auth()->id())
+                         ->where('status', 'completed')
+                         ->latest()->get();
+
+        return view('teknisi.index', compact('reports', 'history'));
+    }
+
+    public function completeJob(Report $report)
+    {
+        if ($report->technician_id !== auth()->id()) abort(403);
+        $report->update(['status' => 'completed']);
+        return back()->with('success', 'Pekerjaan selesai!');
+    }
+
+    // === HAPUS ===
     public function destroy(Report $report)
     {
-        // Admin boleh hapus apa saja
         if (auth()->user()->role === 'admin') {
             if ($report->image) Storage::disk('public')->delete($report->image);
             $report->delete();
             return back()->with('success', 'Laporan dihapus Admin.');
         }
 
-        // User hanya boleh hapus punya sendiri & status pending
         if ($report->user_id !== auth()->id() || $report->status !== 'pending') {
             return back()->with('error', 'Tidak bisa dihapus.');
         }

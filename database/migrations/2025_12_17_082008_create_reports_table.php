@@ -13,7 +13,11 @@ return new class extends Migration
 {
     Schema::create('reports', function (Blueprint $table) {
         $table->id();
-        $table->foreignId('user_id')->constrained()->onDelete('cascade');
+        $table->foreignId('user_id')->constrained()->onDelete('cascade'); // Pelapor
+        
+        // TAMBAHAN: Siapa teknisinya? (Boleh kosong di awal/nullable)
+        $table->foreignId('technician_id')->nullable()->constrained('users')->onDelete('set null');
+        
         $table->string('subject');
         $table->string('location');
         $table->text('description');

@@ -3,6 +3,8 @@
 <head>
     <title>Daftar Akun S-LAPOR</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <link href="{{ asset('css/custom.css') }}" rel="stylesheet">
 </head>
 <body class="bg-light d-flex align-items-center justify-content-center min-vh-100">
     <div class="card shadow p-4" style="width: 400px;">

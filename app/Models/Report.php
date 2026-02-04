@@ -8,13 +8,17 @@ use Illuminate\Database\Eloquent\Model;
 class Report extends Model
 {
     use HasFactory;
-    
-    // Agar semua kolom bisa diisi
     protected $guarded = ['id'];
 
-    // Relasi: Laporan milik User
+    // Relasi ke Pelapor
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    // Relasi ke Teknisi
+    public function technician()
+    {
+        return $this->belongsTo(User::class, 'technician_id');
     }
 }
